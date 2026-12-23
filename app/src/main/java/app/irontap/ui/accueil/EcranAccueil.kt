@@ -378,15 +378,15 @@ private fun BoutonNouvel(secondaire: Boolean, onClick: () -> Unit, modifier: Mod
     }
 }
 
-/** Un seul entraînement en cours à la fois : terminer l'actuel avant d'en commencer un nouveau. */
+/** Un seul entraînement en cours à la fois : terminer l'actuel avant [suite] (en commencer un, ou en reprendre un). */
 @Composable
-internal fun DialogueTerminerEnCours(avecSeries: Boolean, onAnnuler: () -> Unit, onTerminer: () -> Unit) {
+internal fun DialogueTerminerEnCours(avecSeries: Boolean, onAnnuler: () -> Unit, onTerminer: () -> Unit, suite: String = "de commencer le nouveau") {
     DialogueNocturne(titre = "Terminer l’entraînement en cours ?", onFermer = onAnnuler) {
         Text(
             text = if (avecSeries) {
-                "Il sera rangé dans l’historique avant de commencer le nouveau."
+                "Il sera rangé dans l’historique avant $suite."
             } else {
-                "Il ne contient aucune série : il sera supprimé avant de commencer le nouveau."
+                "Il ne contient aucune série : il sera supprimé avant $suite."
             },
             style = Typo.CorpsDialogue,
             color = Couleurs.Neutre300,

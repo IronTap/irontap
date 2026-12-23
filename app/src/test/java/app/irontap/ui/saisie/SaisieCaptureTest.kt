@@ -93,6 +93,9 @@ class SaisieCaptureTest {
         override fun ouvrirHistorique() = Unit
         override fun fermerHistorique() = Unit
         override fun commencerSuperset() = Unit
+        override fun demanderAnnulationSuperset() = Unit
+        override fun annulerSuperset() = Unit
+        override fun garderSuperset() = Unit
         override fun basculer(role: RoleSuperset) = Unit
         override fun memoriserSaisie() = Unit
         override fun confirmerPassage() = Unit
@@ -421,6 +424,8 @@ class SaisieCaptureTest {
         compose.onNode(hasText("Superset · saisie de B")).assertIsDisplayed()
         compose.onNode(hasText("Exercice 3 · Série 2")).assertIsDisplayed()
         compose.onNode(hasClickAction() and hasText("Historique B")).assertIsDisplayed()
+        // Une série est faite : le superset ne s'annule plus.
+        compose.onNode(hasClickAction() and hasText("Superset")).assertDoesNotExist()
         compose.onNode(hasClickAction() and hasText("Élévations latérales")).assertIsDisplayed()
         compose.onRoot().captureRoboImage()
     }
@@ -553,6 +558,40 @@ class SaisieCaptureTest {
         listOf("RIR 3" to 1, "RIR 1-2" to 1, "RIR 0" to 2, "RIR 4-5+" to 1, "RIR 1" to 1).forEach { (texte, nombre) ->
             compose.onAllNodes(hasText(texte), useUnmergedTree = true).assertCountEquals(nombre)
         }
+        captureScreenRoboImage()
+    }
+
+    private fun supersetCommence(formulaire: Formulaire = Formulaire(), actions: ActionsSaisie = SansAction()) = afficher(
+        exercices = avantSuperset,
+        entrainement = epaules,
+        chrono = EtatChrono(1, Etat.EnCours, demarreA = 0),
+        formulaire = formulaire,
+        historiqueDisponible = true,
+        nom = "Développé couché",
+        actions = actions,
+        superset = SupersetEnCours(1, "s1", "Développé couché", ""),
+        onglets = OngletsSuperset(RoleSuperset.A, mapOf(RoleSuperset.A to "Développé couché", RoleSuperset.B to "")),
+    )
+
+    /** Superset sans série : « Superset ✕ » l'annule, à côté de « Historique A », sur 360 dp. */
+    @Test
+    fun supersetAnnulable() {
+        var appuis = 0
+        supersetCommence(actions = object : SansAction() {
+            override fun demanderAnnulationSuperset() { appuis++ }
+        })
+        compose.onNode(hasText("Exercices")).assertIsDisplayed()
+        compose.onNode(hasClickAction() and hasText("Historique A")).assertIsDisplayed()
+        compose.onNode(hasClickAction() and hasText("Superset")).assertIsDisplayed().performClick()
+        assertEquals(1, appuis)
+        compose.onRoot().captureRoboImage()
+    }
+
+    @Test
+    fun supersetAnnulation() {
+        supersetCommence(Formulaire(annulationSuperset = true))
+        compose.waitForIdle()
+        compose.onNode(hasText("Annuler le superset ?")).assertIsDisplayed()
         captureScreenRoboImage()
     }
 }

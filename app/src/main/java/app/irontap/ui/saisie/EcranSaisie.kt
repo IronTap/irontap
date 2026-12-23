@@ -140,6 +140,11 @@ interface ActionsSaisie {
     fun ouvrirHistorique()
     fun fermerHistorique()
     fun commencerSuperset()
+
+    /** Pastille « Superset ✕ », puis « Annuler le superset ? » si l'onglet B contient une saisie. */
+    fun demanderAnnulationSuperset()
+    fun annulerSuperset()
+    fun garderSuperset()
     fun basculer(role: RoleSuperset)
 
     /** « Passer à l'exercice suivant ? » / « Terminer le superset ? » : « Nouvel exercice ». */
@@ -250,10 +255,13 @@ fun ContenuSaisie(
                     Column(Modifier.padding(horizontal = 16.dp)) {
                         BandeauChrono(etat.chrono, realtime, actions)
                         Spacer(Modifier.height(14.dp))
-                        LigneLibelleNom(if (superset != null) "Exercices du superset" else "Nom de l’exercice") {
+                        LigneLibelleNom(if (superset != null) "Exercices" else "Nom de l’exercice") {
                             when {
-                                superset != null && historiqueDisponible -> PastilleHistorique(actif, actions::ouvrirHistorique)
-                                superset == null && etat.supersetPossible -> PastilleSuperset(actions::commencerSuperset)
+                                superset != null -> {
+                                    if (historiqueDisponible) PastilleHistorique(actif, actions::ouvrirHistorique)
+                                    if (etat.supersetAnnulable) PastilleSupersetActive(actions::demanderAnnulationSuperset)
+                                }
+                                etat.supersetPossible -> PastilleSuperset(actions::commencerSuperset)
                             }
                         }
                         if (superset != null && onglets != null) {
@@ -349,6 +357,7 @@ fun ContenuSaisie(
         DialogueFin.Simple -> DialogueFinSimple(actions)
     }
     formulaire.passage?.let { DialoguePassage(it, actions) }
+    if (formulaire.annulationSuperset) DialogueAnnulationSuperset(actions)
     formulaire.historique?.let { DialogueHistorique(it, actions::fermerHistorique) }
 }
 
@@ -521,10 +530,10 @@ private fun LigneLibelleNom(texte: String, pastille: @Composable () -> Unit) {
 
 /**
  * Pastille de 36 dp (rayon 20, filet séparateur, 13 / 500, icône 14 dp, padding 12), dans une zone tactile de
- * 48 dp. Elle occupe 26 dp dans la ligne (débord de 8 dp en haut et 2 dp en bas).
+ * 48 dp. Elle occupe 26 dp dans la ligne (débord de 8 dp en haut et 2 dp en bas). [active] : fond et contour accent, ✕ au bout.
  */
 @Composable
-private fun Pastille(texte: String, icone: Int, couleur: Color, fondAppuye: Color, description: String, onClick: () -> Unit) {
+private fun Pastille(texte: String, icone: Int, couleur: Color, fondAppuye: Color, description: String, onClick: () -> Unit, active: Boolean = false) {
     val interactions = remember { MutableInteractionSource() }
     val appuye by interactions.collectIsPressedAsState()
     val forme = RoundedCornerShape(20.dp)
@@ -544,14 +553,15 @@ private fun Pastille(texte: String, icone: Int, couleur: Color, fondAppuye: Colo
             modifier = Modifier
                 .height(36.dp)
                 .clip(forme)
-                .background(if (appuye) fondAppuye else Color.Transparent)
-                .border(1.dp, Couleurs.Separateur, forme)
+                .background(if (appuye) fondAppuye else if (active) Couleurs.Accent900 else Color.Transparent)
+                .border(1.dp, if (active) Couleurs.Accent else Couleurs.Separateur, forme)
                 .padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Icone(icone, taille = 14.dp, couleur = couleur)
             Text(texte, style = Typo.Pastille, color = couleur, maxLines = 1)
+            if (active) Icone(R.drawable.ic_x, taille = 12.dp, couleur = couleur)
         }
     }
 }
@@ -561,7 +571,12 @@ private fun Pastille(texte: String, icone: Int, couleur: Color, fondAppuye: Colo
 private fun PastilleSuperset(onClick: () -> Unit) =
     Pastille("Superset", R.drawable.ic_link_simple, Couleurs.Neutre300, Couleurs.Texte.copy(alpha = 0.07f), "Faire un superset", onClick)
 
-/** S3 : « 🕘 Historique A » (ou B), à la place de la pastille Superset, pour l'exercice de l'onglet actif. */
+/** « 🔗 Superset ✕ » : même place que [PastilleSuperset], tant que le superset peut être annulé (DECISIONS.md). */
+@Composable
+private fun PastilleSupersetActive(onClick: () -> Unit) =
+    Pastille("Superset", R.drawable.ic_link_simple, Couleurs.Accent200, Couleurs.Accent800, "Annuler le superset", onClick, active = true)
+
+/** S3 : « 🕘 Historique A » (ou B), sur la ligne du libellé, pour l'exercice de l'onglet actif. */
 @Composable
 private fun PastilleHistorique(actif: RoleSuperset, onClick: () -> Unit) =
     Pastille("Historique $actif", R.drawable.ic_clock_counter_clockwise, Couleurs.Accent300, Couleurs.Accent800, "Historique de l’exercice $actif", onClick)
@@ -883,6 +898,30 @@ private fun DialoguePassage(passage: PassageExercice, actions: ActionsSaisie) {
             BoutonPrincipal(
                 texte = "Nouvel exercice",
                 onClick = actions::confirmerPassage,
+                hauteur = 48.dp,
+                forme = Formes.Moyenne,
+                style = Typo.Action,
+                margeHorizontale = 22.dp,
+            )
+        }
+    }
+}
+
+/** Superset annulé alors que l'onglet B contient une saisie : « Garder » / « Annuler le superset ». */
+@Composable
+private fun DialogueAnnulationSuperset(actions: ActionsSaisie) {
+    DialogueNocturne(titre = "Annuler le superset ?", onFermer = actions::garderSuperset) {
+        Text("La saisie de l’exercice B sera perdue. L’exercice A garde la sienne.", style = Typo.CorpsDialogue, color = Couleurs.Neutre300)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+        ) {
+            BoutonTexte("Garder", onClick = actions::garderSuperset)
+            BoutonPrincipal(
+                texte = "Annuler le superset",
+                onClick = actions::annulerSuperset,
                 hauteur = 48.dp,
                 forme = Formes.Moyenne,
                 style = Typo.Action,

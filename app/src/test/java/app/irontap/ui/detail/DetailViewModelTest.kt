@@ -14,6 +14,7 @@ import app.irontap.donnees.SaisieOnglet
 import app.irontap.donnees.RoleSuperset
 import app.irontap.donnees.Rir
 import app.irontap.ui.ViewModelsDeTest
+import app.irontap.ui.saisie.BrouillonSaisie
 import java.time.Instant
 import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
@@ -49,6 +50,7 @@ class DetailViewModelTest {
     private lateinit var base: BaseIronTap
     private lateinit var dao: EntrainementDao
     private var id = 0L
+    private val brouillon = BrouillonSaisie()
 
     private val horloge = object : Horloge {
         override fun maintenant(): Instant = Instant.parse("2026-10-13T18:00:00Z")
@@ -80,7 +82,7 @@ class DetailViewModelTest {
 
     private fun TestScope.ecran(): DetailViewModel {
         Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
-        return vms.garder(DetailViewModel(dao, horloge, id)).also { vm ->
+        return vms.garder(DetailViewModel(dao, horloge, id, brouillon)).also { vm ->
             backgroundScope.launch { vm.etat.collect {} }
             backgroundScope.launch { vm.suggestions.collect {} }
         }
@@ -557,5 +559,48 @@ class DetailViewModelTest {
         vm.enregistrerTour()
         vm.panneaux.attendre { it.tour == null }
         assertEquals(listOf(listOf(listOf(null), listOf(Rir(0)), listOf(Rir(2))), listOf(listOf(Rir(1)), listOf(Rir(4, 5), null))), rirs())
+    }
+
+    @Test
+    fun `reprendre l'entrainement, saisie abandonnee oubliee`() = runTest {
+        val vm = ecran()
+        vm.pret()
+        // Terminé depuis l'accueil pendant un superset : le brouillon garde ses champs et l'onglet B.
+        brouillon.pour(id)
+        brouillon.poids.setTextAndPlaceCursorAtEnd("99")
+        brouillon.actif = RoleSuperset.B
+
+        vm.demanderReprise()
+
+        vm.etat.attendre { it is EtatDetail.Pret && it.complet.entrainement.termineLe == null }
+        withContext(Dispatchers.Default) { withTimeout(5_000) { while (brouillon.actif != RoleSuperset.A) kotlinx.coroutines.delay(5) } }
+        assertEquals("", brouillon.poids.text.toString())
+        assertNull(vm.panneaux.value.terminerAvantReprise)
+    }
+
+    @Test
+    fun `reprendre avec un autre entrainement en cours, seulement apres confirmation`() = runTest {
+        val autre = checkNotNull(dao.creerEntrainement(LocalDate.of(2026, 10, 13), null, Instant.EPOCH))
+        dao.enregistrerSerie(autre, "Squat", 80.0, 5, Suite.NouvelleSerie, Instant.EPOCH, 0)
+        val vm = ecran()
+        vm.pret()
+
+        vm.demanderReprise()
+        assertEquals(true, vm.panneaux.attendre { it.terminerAvantReprise != null }.terminerAvantReprise)
+        vm.annulerReprise()
+        assertEquals(autre, dao.lireEnCours()!!.id)
+
+        vm.demanderReprise()
+        vm.panneaux.attendre { it.terminerAvantReprise != null }
+        // L'écriture qui a ouvert le dialogue peut finir juste après : l'appui est répété, comme un doigt le ferait.
+        withContext(Dispatchers.Default) {
+            withTimeout(5_000) {
+                while (dao.lireEnCours()!!.id != id) {
+                    vm.confirmerReprise()
+                    kotlinx.coroutines.delay(10)
+                }
+            }
+        }
+        assertEquals(horloge.maintenant(), dao.lireComplet(autre)!!.entrainement.termineLe)
     }
 }

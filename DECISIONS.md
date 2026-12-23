@@ -96,7 +96,8 @@ Spec §6, avec ces précisions :
   - Les exercices A et B ne sont créés qu'au premier tour enregistré, A puis B, pour garantir leur ordre : « Dégressive » sur un onglet garde le palier et mémorise son nom (verrouillé), sans créer l'exercice.
   - **Survie à un kill** : noms, onglet actif et valeurs saisies des deux onglets sont mémorisés en base à chaque bascule d'onglet et quand l'écran passe en arrière-plan (`ON_STOP`), le moment où Android peut tuer l'appli. Hors superset, les champs restent en mémoire comme avant (spec §7).
   - « Exercice N » compte un superset comme un seul exercice (prototype : A et B affichent le même N).
-  - Toasts : « Série k enregistrée · A … · B … », « … · A seul · … » (« Nouvel exercice » avec un onglet vide, prototype). Pour sortir d'un superset commencé par erreur : « Nouvel exercice » avec les onglets vides, après confirmation (cf. « Nouvel exercice » sans rien de saisi).
+  - Toasts : « Série k enregistrée · A … · B … », « … · A seul · … » (« Nouvel exercice » avec un onglet vide, prototype).
+  - **Annuler un superset commencé par erreur** (hors spec, demande de l'utilisateur du 2026-12-23) : la pastille « Superset » reste à sa place, allumée avec un ✕ (accent-900, contour accent) ; un second appui l'annule. A redevient l'exercice courant avec son nom, ses valeurs et son RIR ; si B contient une saisie, confirmation « Annuler le superset ? ». Seulement avant la première série et le premier palier gardé ; ensuite, « Nouvel exercice » le termine. Le libellé « Exercices du superset » devient « Exercices » : « Historique A » et la pastille tiennent sur 360 dp. Écarté : une pastille « Annuler », qui ne disait pas quoi.
   - Un onglet compte comme saisi pour le dialogue de fin s'il a un nom et des répétitions valides, ou des paliers gardés.
   - Autocomplétion sur l'onglet actif modifiable : la liste s'affiche sous les deux onglets, sur toute leur largeur.
   - Ligne de la notification et du bandeau de l'accueil : « Élévations latérales + Curl marteau · Série 2 ».
@@ -113,6 +114,12 @@ Spec §6, avec ces précisions :
   - Durée du toast avec « Annuler » : 5 s, allongée si le réglage d'accessibilité « Délai de réaction » d'Android (10+) le demande ; les autres toasts restent à 2,6 s. L'annulation disparaît avec le toast, ou dès qu'une autre écriture commence (série, palier dégressif, superset, passage à l'exercice suivant).
   - L'état d'avant est relevé en base dans la transaction de l'enregistrement (`Annulation` : nouvel exercice, exercices et leur superset, paliers gardés, superset en cours), gardé en mémoire seulement (une annulation ne survit pas à un kill). L'annulation, en une transaction, est refusée si autre chose a été enregistré depuis.
   - Sur un petit écran, le toast (juste au-dessus des actions) peut recouvrir la rangée +X des répétitions, « Annuler » au-dessus de +10. Risque faible (5 s juste après la série, pendant le repos) et sans gravité : les valeurs reviennent dans les champs.
+- **Reprendre un entraînement terminé** (hors spec, demande de l'utilisateur du 2026-12-23 : séance terminée par erreur, constatée plus tard) : bouton « Reprendre l'entraînement » en bas du détail, sur toutes les séances, donc aussi pour un exercice oublié.
+  - L'entraînement redevient celui en cours (`termine_le` vidé, aucune migration) et la saisie s'ouvre : tous ses outils servent, chrono compris. Il quitte l'historique et l'export jusqu'à ce qu'il soit de nouveau terminé ; date, libellé et séries sont inchangés. Le chrono repart arrêté, à zéro.
+  - Reprise sur le dernier exercice, à la série suivante ; si c'est un superset, sur un nouvel exercice : une série ajoutée à B seul décalerait les tours.
+  - Un autre entraînement en cours : dialogue « Terminer l'entraînement en cours ? », puis fin de l'un et reprise de l'autre dans une même transaction.
+  - Le brouillon de saisie est vidé : il pouvait garder les champs abandonnés de cet entraînement (terminé depuis l'accueil).
+  - Écarté : ajouter un exercice depuis le détail (nouvelle feuille, sans chrono, dégressive ni superset).
 - **Superset — détail** (H, 3·S+ T1) :
   - Appui sur le numéro d'un tour : « Modifier le tour N » (la maquette ne dit pas comment l'ouvrir). Le palier principal saisi remplace celui de la série, ses paliers dégressifs sont gardés ; un bloc vidé ne change pas la série (la supprimer passe par « Supprimer le tour »).
   - Indications d'« Ajouter un tour » : la dernière série de chaque exercice (maquette T1 : B reprend le tour 3 quand le tour 4 n'a pas de B).

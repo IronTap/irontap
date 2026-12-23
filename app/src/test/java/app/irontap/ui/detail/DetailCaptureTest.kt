@@ -12,6 +12,9 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.swipeLeft
@@ -79,6 +82,7 @@ class DetailCaptureTest {
     private object SansNavigation : NavigationDetail {
         override fun retour() = Unit
         override fun modifierEntrainement() = Unit
+        override fun ouvrirSaisie() = Unit
     }
 
     private open class SansAction : ActionsDetail {
@@ -418,5 +422,24 @@ class DetailCaptureTest {
         compose.onNode(hasContentDescription("RIR de l’exercice A")).assertIsDisplayed()
         compose.onNode(hasContentDescription("RIR de l’exercice B")).assertIsDisplayed()
         captureScreenRoboImage()
+    }
+
+    /** « Reprendre l'entraînement » en bas de la liste, avec l'erreur d'une reprise impossible. */
+    @Test
+    fun reprendre() {
+        var appuis = 0
+        compose.setContent {
+            IronTapTheme {
+                ContenuDetail(
+                    complet, null, SansNavigation, onExporter = {}, onSupprimerEntrainement = {}, SansAction(),
+                    onReprendre = { appuis++ }, erreurReprise = true,
+                )
+            }
+        }
+        val bouton = hasClickAction() and hasText("Reprendre l’entraînement")
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(bouton)
+        compose.onNode(bouton).performClick()
+        assertEquals(1, appuis)
+        compose.onRoot().captureRoboImage()
     }
 }

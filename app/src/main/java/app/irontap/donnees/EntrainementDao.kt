@@ -130,6 +130,21 @@ abstract class EntrainementDao {
         }
     }
 
+    /**
+     * « Reprendre l'entraînement » (DECISIONS.md) : l'entraînement terminé [id] redevient celui en cours, chrono arrêté à
+     * zéro. La saisie reprend sur son dernier exercice, ou sur un nouveau si c'est un superset : une série ajoutée à B
+     * seul décalerait les tours. Un autre entraînement en cours est terminé dans la même transaction. Retourne `false`
+     * sans rien changer si [id] n'existe plus ou n'est pas terminé.
+     */
+    @Transaction
+    open suspend fun reprendre(id: Long, maintenant: Instant): Boolean {
+        if (lire(id)?.termineLe == null) return false
+        lireEnCours()?.let { terminer(it.id, maintenant) }
+        marquerRepris(id, nouvelExercice = lireDernierExercice(id)?.supersetId != null)
+        enregistrer(EtatChrono(entrainementId = id))
+        return true
+    }
+
     /** Supprime l'entraînement, ses exercices, ses séries et son chrono (cascade). */
     @Query("DELETE FROM entrainement WHERE id = :id")
     abstract suspend fun supprimerEntrainement(id: Long)
@@ -276,6 +291,18 @@ abstract class EntrainementDao {
         val superset = SupersetEnCours(entrainementId, supersetId, nomA = nomA)
         inserer(superset)
         return superset
+    }
+
+    /**
+     * Pastille « Superset ✕ » (DECISIONS.md) : le superset en cours est abandonné, l'exercice courant redevient ordinaire.
+     * Retourne `false` sans rien changer s'il n'y en a pas, ou s'il a déjà une série ou un palier gardé.
+     */
+    @Transaction
+    open suspend fun annulerSuperset(entrainementId: Long): Boolean {
+        val superset = lireSupersetEnCours(entrainementId) ?: return false
+        if (lireExercicesSuperset(superset.supersetId).isNotEmpty() || lirePaliersEnCours(entrainementId).isNotEmpty()) return false
+        supprimerSupersetEnCours(entrainementId)
+        return true
     }
 
     /**
@@ -785,6 +812,9 @@ abstract class EntrainementDao {
 
     @Query("UPDATE entrainement SET termine_le = :maintenant, nouvel_exercice = 0 WHERE id = :id")
     protected abstract suspend fun marquerTermine(id: Long, maintenant: Instant)
+
+    @Query("UPDATE entrainement SET termine_le = NULL, nouvel_exercice = :nouvelExercice WHERE id = :id")
+    protected abstract suspend fun marquerRepris(id: Long, nouvelExercice: Boolean)
 
     @Query("UPDATE entrainement SET nouvel_exercice = :valeur WHERE id = :id")
     protected abstract suspend fun modifierNouvelExercice(id: Long, valeur: Boolean)

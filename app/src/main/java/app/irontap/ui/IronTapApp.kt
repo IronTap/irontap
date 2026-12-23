@@ -103,6 +103,8 @@ fun IronTapApp(demandesSaisie: Int = 0) {
                         override fun modifierEntrainement() = navController.navigate(ModifierEntrainement(route.id)) {
                             launchSingleTop = true
                         }
+
+                        override fun ouvrirSaisie() = navController.ouvrirSaisie()
                     },
                 )
             }

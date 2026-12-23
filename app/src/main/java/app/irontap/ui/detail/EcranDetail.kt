@@ -85,6 +85,7 @@ import app.irontap.logique.Suggestion
 import app.irontap.logique.decrirePalier
 import app.irontap.logique.decrireSerie
 import app.irontap.logique.formaterDate
+import app.irontap.ui.accueil.DialogueTerminerEnCours
 import app.irontap.ui.composants.BoutonContour
 import app.irontap.ui.composants.BoutonPrincipal
 import app.irontap.ui.composants.BoutonRond
@@ -106,6 +107,9 @@ import kotlin.math.roundToInt
 interface NavigationDetail {
     fun retour()
     fun modifierEntrainement()
+
+    /** Entraînement repris : il est de nouveau en cours. */
+    fun ouvrirSaisie()
 }
 
 /** Gestes sur le contenu du détail, implémentés par [DetailViewModel] (via [EcranDetail]). */
@@ -134,6 +138,7 @@ fun EcranDetail(vm: DetailViewModel, navigation: NavigationDetail) {
         if (etat == EtatDetail.Introuvable) LaunchedEffect(Unit) { navigation.retour() }
         return
     }
+    if (pret.complet.entrainement.termineLe == null) LaunchedEffect(Unit) { navigation.ouvrirSaisie() }
     var exporter by rememberSaveable { mutableStateOf(false) }
     ContenuDetail(
         complet = pret.complet,
@@ -153,6 +158,8 @@ fun EcranDetail(vm: DetailViewModel, navigation: NavigationDetail) {
             override fun modifierTour(bloc: BlocDetail.Superset, tour: TourSuperset) = vm.ouvrirModificationTour(bloc, tour)
             override fun supprimerTour(bloc: BlocDetail.Superset, tour: TourSuperset) = vm.demanderSuppressionTour(bloc, tour)
         },
+        onReprendre = vm::demanderReprise,
+        erreurReprise = panneaux.erreurReprise,
     )
     FeuilleTour(
         edition = panneaux.tour,
@@ -233,6 +240,14 @@ fun EcranDetail(vm: DetailViewModel, navigation: NavigationDetail) {
             onSupprimer = vm::supprimerEntrainement,
         )
     }
+    panneaux.terminerAvantReprise?.let { avecSeries ->
+        DialogueTerminerEnCours(
+            avecSeries = avecSeries,
+            onAnnuler = vm::annulerReprise,
+            onTerminer = vm::confirmerReprise,
+            suite = "de reprendre celui-ci",
+        )
+    }
     // Cet entraînement seul (spec §5).
     if (exporter) {
         FeuilleExport(vm = viewModel(factory = ExportViewModel.fabrique(pret.complet.entrainement.id)), onFermer = { exporter = false })
@@ -252,6 +267,8 @@ fun ContenuDetail(
     onSupprimerEntrainement: () -> Unit,
     actions: ActionsDetail,
     menuOuvert: Boolean = false,
+    onReprendre: () -> Unit = {},
+    erreurReprise: Boolean = false,
 ) {
     Column(
         Modifier
@@ -280,6 +297,12 @@ fun ContenuDetail(
                 when (bloc) {
                     is BlocDetail.Simple -> BlocExercice(bloc.exercice, serieRevelee, actions)
                     is BlocDetail.Superset -> BlocSuperset(bloc, serieRevelee, actions)
+                }
+            }
+            item(key = "reprendre") {
+                Column {
+                    BoutonContour("Reprendre l’entraînement", onReprendre, Modifier.fillMaxWidth(), icone = R.drawable.ic_play)
+                    if (erreurReprise) MessageErreur("Reprise impossible : stockage indisponible", Modifier.padding(top = 6.dp))
                 }
             }
         }

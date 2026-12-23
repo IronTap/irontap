@@ -784,4 +784,68 @@ class EntrainementDaoTest {
             rirs(id),
         )
     }
+
+    @Test
+    fun `reprendre un entrainement termine, sur son dernier exercice, chrono arrete`() = runTest {
+        val id = creer(libelle = "Dos")
+        serie(id, nom = "Tirage vertical")
+        dao.terminer(id, t0)
+
+        assertTrue(dao.reprendre(id, t0))
+        assertEquals(Entrainement(id, lundi, "Dos", t0), dao.lireEnCours())
+        assertEquals(EtatChrono(id), dao.lireChrono(id))
+        assertTrue(dao.observerHistorique().first().isEmpty())
+        serie(id, nom = "ignoré", poids = 45.0, reps = 8)
+        assertEquals(listOf("1.Tirage vertical: 1/40.0×10, 2/45.0×8"), resume(id))
+
+        // Déjà en cours, ou supprimé : rien à reprendre.
+        assertEquals(false, dao.reprendre(id, t0))
+        dao.supprimerEntrainement(id)
+        assertEquals(false, dao.reprendre(id, t0))
+    }
+
+    @Test
+    fun `reprendre apres un superset ouvre un nouvel exercice, les tours restent intacts`() = runTest {
+        val (id, _, _) = supersetTermine()
+        val avant = resume(id)
+
+        assertTrue(dao.reprendre(id, t0))
+        serie(id, nom = "Oiseau", poids = 6.0, reps = 12)
+        assertEquals(avant + "3.Oiseau: 1/6.0×12", resume(id))
+    }
+
+    @Test
+    fun `reprendre termine l'autre entrainement en cours, supprime s'il est vide`() = runTest {
+        val premier = creer()
+        serie(premier, nom = "Tirage")
+        dao.terminer(premier, t0)
+        val second = creer()
+        serie(second, nom = "Squat")
+
+        assertTrue(dao.reprendre(premier, t0))
+        assertEquals(premier, dao.lireEnCours()!!.id)
+        assertEquals(listOf(second), dao.observerHistorique().first().map { it.id })
+        assertNull(dao.lireChrono(second))
+
+        dao.terminer(premier, t0)
+        val vide = creer()
+        assertTrue(dao.reprendre(second, t0))
+        assertNull(dao.lireComplet(vide))
+    }
+
+    @Test
+    fun `annuler un superset, refuse des qu'il a un palier ou une serie`() = runTest {
+        val id = creer()
+        assertEquals(false, dao.annulerSuperset(id))
+        dao.commencerSuperset(id, "Élévations", "s1")
+        assertTrue(dao.annulerSuperset(id))
+        assertNull(dao.lireEnCoursComplet()!!.superset)
+
+        dao.commencerSuperset(id, "Élévations", "s2")
+        dao.ajouterPalierEnCours(id, "Élévations", 8.0, 10, RoleSuperset.A)
+        assertEquals(false, dao.annulerSuperset(id))
+        dao.enregistrerTour(id, onglet("Élévations", 6.0, 8), onglet("Curl", 12.0, 12), false, t0, 0)
+        assertEquals(false, dao.annulerSuperset(id))
+        assertEquals("s2", dao.lireEnCoursComplet()!!.superset?.supersetId)
+    }
 }

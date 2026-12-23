@@ -1074,4 +1074,52 @@ class SaisieViewModelTest {
         assertEquals("Série 2 enregistrée · A 6 kg × 12 (RIR 2) ↓ 4 kg × 10 (RIR 0) · B 10 kg × 10", dernierToast())
         assertEquals(listOf(listOf(listOf(null), listOf(Rir(2), Rir(0))), listOf(listOf(Rir(1, 2)), listOf(null))), rirs(id))
     }
+
+    @Test
+    fun `annuler un superset commence par erreur, A redevient l'exercice courant`() = runTest {
+        val id = creer()
+        val vm = ecran()
+        vm.enCours()
+        vm.saisir(nom = "Tirage", poids = "40", repetitions = "10")
+        vm.appuyerRir(2)
+        vm.commencerSuperset()
+        assertTrue(vm.enSuperset().supersetAnnulable)
+        vm.basculer(RoleSuperset.B)
+
+        // B vide : pas de confirmation.
+        vm.demanderAnnulationSuperset()
+        assertTrue((vm.etat.attendre { (it as? EtatSaisie.EnCours)?.superset == null } as EtatSaisie.EnCours).supersetPossible)
+        withContext(Dispatchers.Default) { withTimeout(5_000) { while (vm.ongletActif != RoleSuperset.A) delay(5) } }
+        assertEquals(listOf("Tirage", "40", "10"), vm.valeurs(RoleSuperset.A))
+        assertEquals(Rir(2), vm.champs(RoleSuperset.A).rir)
+        // Une mémorisation tardive ne le rétablit pas.
+        vm.memoriserSaisie()
+        assertNull(dao.lireEnCoursComplet()!!.superset)
+
+        vm.enregistrer(Suite.NouvelleSerie)
+        vm.etat.attendre { (it as? EtatSaisie.EnCours)?.verrouille == true }
+        assertNull(dao.lireComplet(id)!!.exercices.single().exercice.supersetId)
+    }
+
+    @Test
+    fun `annuler un superset dont B est saisi demande confirmation`() = runTest {
+        creer()
+        val vm = ecran()
+        vm.enCours()
+        vm.commencerSuperset()
+        vm.enSuperset()
+        vm.saisirOnglet(RoleSuperset.B, nom = "Curl")
+
+        vm.demanderAnnulationSuperset()
+        assertTrue(vm.formulaire.value.annulationSuperset)
+        vm.garderSuperset()
+        assertEquals("Curl", vm.valeurs(RoleSuperset.B).first())
+        assertTrue(vm.enCours().superset != null)
+
+        vm.demanderAnnulationSuperset()
+        vm.annulerSuperset()
+        vm.etat.attendre { (it as? EtatSaisie.EnCours)?.superset == null }
+        withContext(Dispatchers.Default) { withTimeout(5_000) { while (vm.valeurs(RoleSuperset.B).first() != "") delay(5) } }
+        assertFalse(vm.formulaire.value.annulationSuperset)
+    }
 }

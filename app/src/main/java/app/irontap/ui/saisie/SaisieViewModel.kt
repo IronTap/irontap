@@ -119,6 +119,9 @@ sealed interface EtatSaisie {
         /** Pastille « Superset » (S1) : l'exercice courant n'a encore ni série ni palier gardé. */
         val supersetPossible = superset == null && !verrouille && paliersEnCours.isEmpty()
 
+        /** Pastille « Superset ✕ » : le superset n'a encore ni série ni palier gardé. */
+        val supersetAnnulable = etatSuperset?.tour == 1 && paliersEnCours.isEmpty()
+
         /** Valeurs des paliers déjà gardés hors superset, dans l'ordre. */
         val paliersPrecedents = paliersEnCours.filter { it.role == null }.map { it.valeurs }
 
@@ -172,6 +175,8 @@ data class Formulaire(
     val dialogue: DialogueFin? = null,
     /** Dialogue « Passer à l'exercice suivant ? » / « Terminer le superset ? ». */
     val passage: PassageExercice? = null,
+    /** Dialogue « Annuler le superset ? » : l'onglet B contient une saisie, qui serait perdue. */
+    val annulationSuperset: Boolean = false,
     val toast: String? = null,
     /** Le toast signale un échec (icône d'erreur au lieu de ✓). */
     val toastErreur: Boolean = false,
@@ -605,6 +610,32 @@ class SaisieViewModel(
                 brouillon.actif = RoleSuperset.A
                 _formulaire.update { it.copy(erreurNom = false, erreurRepetitions = false, nomChoisi = null) }
                 dao.memoriserSuperset(brouillon.instantane(superset))
+            }
+        }
+    }
+
+    /** Pastille « Superset ✕ » : annulé aussitôt, ou après confirmation si l'onglet B contient une saisie. */
+    override fun demanderAnnulationSuperset() {
+        val enCours = etat.value as? EtatSaisie.EnCours ?: return
+        if (!enCours.supersetAnnulable || enregistrement?.isActive == true) return
+        val b = brouillon.ongletB
+        if (b.nom.text.isBlank() && b.vide && b.rir == null) annulerSuperset() else _formulaire.update { it.copy(annulationSuperset = true) }
+    }
+
+    override fun garderSuperset() = _formulaire.update { it.copy(annulationSuperset = false) }
+
+    /** L'exercice A redevient l'exercice courant, avec ce qui y est saisi ; B est effacé. */
+    override fun annulerSuperset() {
+        _formulaire.update { it.copy(annulationSuperset = false) }
+        val enCours = etat.value as? EtatSaisie.EnCours ?: return
+        if (enregistrement?.isActive == true) return
+        retirerAnnulation()
+        enregistrement = ecrire {
+            if (dao.annulerSuperset(enCours.entrainement.id)) {
+                brouillon.viderOnglet(RoleSuperset.B, nom = true)
+                brouillon.actif = RoleSuperset.A
+                // Nom remis tel quel : pas de suggestions tant qu'il n'est pas retouché.
+                _formulaire.update { it.copy(erreurNom = false, erreurRepetitions = false, nomChoisi = nom.text.toString()) }
             }
         }
     }

@@ -13,6 +13,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import app.irontap.IronTapApplication
+import app.irontap.ui.saisie.BrouillonSaisie
 import app.irontap.donnees.EntrainementComplet
 import app.irontap.donnees.EntrainementDao
 import app.irontap.donnees.Exercice
@@ -134,6 +135,12 @@ data class Panneaux(
     val serieEnSuppression: Long? = null,
     /** Menu ⋮ > Supprimer l'entraînement : confirmation affichée. */
     val suppressionEntrainement: Boolean = false,
+    /**
+     * « Reprendre l'entraînement » alors qu'un autre est en cours : dialogue affiché, vrai si cet autre a des séries.
+     */
+    val terminerAvantReprise: Boolean? = null,
+    /** La reprise a échoué (base indisponible) : message sous le bouton. */
+    val erreurReprise: Boolean = false,
     /** Exercice en cours de renommage. */
     val renommage: Exercice? = null,
     val erreurNom: Boolean = false,
@@ -148,6 +155,7 @@ class DetailViewModel(
     private val dao: EntrainementDao,
     private val horloge: Horloge,
     private val id: Long,
+    private val brouillon: BrouillonSaisie,
 ) : ViewModel() {
 
     val etat: StateFlow<EtatDetail> = dao.observerComplet(id)
@@ -452,11 +460,41 @@ class DetailViewModel(
         ecrire(echec = { it.copy(suppressionEntrainement = true) }) { dao.supprimerEntrainement(id) }
     }
 
+    /**
+     * « Reprendre l'entraînement » : directement, ou après confirmation si un autre est en cours (un seul à la fois,
+     * spec §4.1). L'écran passe à la saisie quand la base le signale de nouveau en cours.
+     */
+    fun demanderReprise() {
+        if (occupe) return
+        _panneaux.update { it.copy(erreurReprise = false) }
+        ecrire(echec = { it.copy(erreurReprise = true) }) {
+            val autre = dao.lireEnCoursComplet()
+            if (autre == null) {
+                reprendre()
+            } else {
+                _panneaux.update { panneaux -> panneaux.copy(terminerAvantReprise = autre.exercices.any { it.series.isNotEmpty() }) }
+            }
+        }
+    }
+
+    fun annulerReprise() = _panneaux.update { it.copy(terminerAvantReprise = null) }
+
+    fun confirmerReprise() {
+        if (occupe) return
+        _panneaux.update { it.copy(terminerAvantReprise = null) }
+        ecrire(echec = { it.copy(erreurReprise = true) }) { reprendre() }
+    }
+
+    /** Le brouillon peut encore porter la saisie abandonnée de cet entraînement, ou de celui qui vient d'être terminé. */
+    private suspend fun reprendre() {
+        if (dao.reprendre(id, horloge.maintenant())) brouillon.vider()
+    }
+
     companion object {
         fun fabrique(id: Long): ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 val conteneur = (this[APPLICATION_KEY] as IronTapApplication).container
-                DetailViewModel(conteneur.base.entrainements(), conteneur.horloge, id)
+                DetailViewModel(conteneur.base.entrainements(), conteneur.horloge, id, conteneur.brouillonSaisie)
             }
         }
     }
